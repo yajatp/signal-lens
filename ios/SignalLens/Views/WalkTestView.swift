@@ -16,7 +16,9 @@ struct WalkTestView: View {
   @EnvironmentObject private var recorder: WalkTestRecorder
   @EnvironmentObject private var proxy: SignalProxyMonitor
   @EnvironmentObject private var location: LocationManager
-  @State private var export = false, clear = false, exact = false
+  @State private var export = false
+  @State private var clear = false
+  @State private var exact = false
   @State private var studyExport = false
   @State private var exportNote: String?
   var body: some View {

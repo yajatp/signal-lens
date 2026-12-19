@@ -2,7 +2,8 @@ import SwiftUI
 
 struct SettingsView: View {
   @AppStorage("backendURL") private var saved = APIClient.defaultBackend
-  @State private var draft = "", feedback = ""
+  @State private var draft = ""
+  @State private var feedback = ""
   var body: some View {
     NavigationStack {
       Form {

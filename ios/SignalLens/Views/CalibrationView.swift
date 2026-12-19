@@ -4,8 +4,13 @@ import SwiftUI
 struct CalibrationView: View {
   @EnvironmentObject private var recorder: WalkTestRecorder
   @EnvironmentObject private var location: LocationManager
-  @State private var text = "", context = "", result = "", cohort = ""
-  @State private var attach = false, busy = false, confirmed = false
+  @State private var text = ""
+  @State private var context = ""
+  @State private var result = ""
+  @State private var cohort = ""
+  @State private var attach = false
+  @State private var busy = false
+  @State private var confirmed = false
   @State private var snapshot: Snapshot?
   @State private var pending = UUID()
   private struct Snapshot { let position: CLLocation, model: Prediction, fetched: Date }
