@@ -40,7 +40,7 @@ def _valid(value) -> float | None:
 def _fetch_epqs(lat: float, lon: float) -> float | None:
     try:
         resp = httpx.get(EPQS_URL, params={"x": lon, "y": lat, "units": "Meters",
-                         "wkid": 4326, "includeDate": "false"}, timeout=8)
+                         "wkid": 4326, "includeDate": "false"}, timeout=8, trust_env=False)
         resp.raise_for_status()
         body = resp.json()
         return _valid(body.get("value")) if isinstance(body, dict) else None

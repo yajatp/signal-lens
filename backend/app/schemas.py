@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -69,13 +70,16 @@ class TowerOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+MeasurementSource = Literal["walk_test", "calibration", "passive"]
+
+
 class MeasurementIn(BaseModel):
     lat: float = Field(ge=-90, le=90)
     lon: float = Field(ge=-180, le=180)
-    device_height_estimate: float = 1.5
-    actual_proxy_signal: float | None = None   # throughput/latency-derived score
-    actual_field_test_dbm: float | None = None  # manual Field Test Mode entry
-    source: str = Field(pattern="^(walk_test|calibration|passive)$")
+    device_height_estimate: float = Field(default=1.5, ge=0, le=500)
+    actual_proxy_signal: float | None = Field(default=None, ge=0, le=100)   # throughput/latency-derived score
+    actual_field_test_dbm: float | None = Field(default=None, ge=-200, le=-1)  # manual Field Test Mode entry
+    source: MeasurementSource
 
 
 class MeasurementOut(BaseModel):

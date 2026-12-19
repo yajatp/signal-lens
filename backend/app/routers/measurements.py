@@ -5,15 +5,16 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.models import Measurement
 from app.physics import engine
-from app.schemas import MeasurementIn, MeasurementOut
+from app.schemas import MeasurementIn, MeasurementOut, MeasurementSource
 
 router = APIRouter(tags=["measurements"])
 
 
 @router.post("/measurements", response_model=MeasurementOut)
 def create_measurement(body: MeasurementIn, db: Session = Depends(get_db)):
-    """Log a measurement. The server runs the physics prediction at ingest time so
-    every row carries prediction + inputs + actuals — the ML training schema."""
+    """Opt-in private research storage. Callers need the operator's bearer token.
+    Manual field power and connectivity proxy are distinct observations.
+    """
     pred = engine.predict(db, body.lat, body.lon, body.device_height_estimate)
     m = Measurement(
         lat=body.lat,
@@ -40,7 +41,7 @@ def create_measurement(body: MeasurementIn, db: Session = Depends(get_db)):
 @router.get("/measurements", response_model=list[MeasurementOut])
 def list_measurements(
     limit: int = Query(default=100, ge=1, le=1000),
-    source: str | None = None,
+    source: MeasurementSource | None = None,
     db: Session = Depends(get_db),
 ):
     stmt = select(Measurement).order_by(Measurement.timestamp.desc()).limit(limit)

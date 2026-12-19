@@ -83,6 +83,17 @@ jobs:
           (cd backend && python -m scripts.init_db)
           python scripts/signal-lens-demo-postgis.py
 
+      - name: Load a synthetic local region with GDAL
+        working-directory: backend
+        env:
+          # The database is disposable and isolated to this CI job.
+          SIGNAL_LENS_BOOTSTRAP_TEST_DATABASE_URL: postgresql+psycopg://signal_lens_ci:disposable_ci_password@127.0.0.1:${{ job.services.postgis.ports['5432'] }}/signal_lens_ci
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gdal-bin
+          command -v gdalinfo
+          python -m unittest scripts.test_bootstrap_region -v
+
   browser:
     name: Served and offline browser smoke
     runs-on: ubuntu-24.04

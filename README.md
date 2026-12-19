@@ -31,14 +31,14 @@ cp .env.example .env
 python -m scripts.init_db
 ```
 
-Set `OPENCELLID_API_KEY` in `.env` and run the regional import before requesting a prediction. The importer fetches towers and building footprints for Allen and McKinney, Texas.
+For a regional prediction, first [load your own local snapshots](docs/data-bootstrap.md) of estimated cells, footprints and elevations. The optional online Allen/McKinney importer below needs `OPENCELLID_API_KEY` in your private `.env` and fills cells and footprints only; obtain valid elevations separately.
 
 ```bash
 python -m scripts.seed_allen_mckinney
 python -m uvicorn app.main:app --host 127.0.0.1 --no-access-log
 ```
 
-By default, prediction requests only use cached terrain. A missing profile is shown as unknown, not flat terrain. Use a fresh cache when upgrading from an earlier version that may have cached failed elevation calls as zero. If you explicitly enable `REMOTE_ELEVATION_ENABLED=true`, uncached rounded path coordinates may be sent to the USGS point service. Do not enable this on behalf of others without their consent. The default backend does not expose the measurement-storage endpoints. `MEASUREMENTS_ENABLED=true` exposes legacy routes for a trusted, isolated research environment only; they store and return exact coordinates and do not provide multi-user authentication. No public hosting by default.
+By default, prediction requests only use cached terrain. A missing profile is shown as unknown, not flat terrain. Use a fresh cache when upgrading from an earlier version that may have cached failed elevation calls as zero. If you explicitly enable `REMOTE_ELEVATION_ENABLED=true`, uncached rounded path coordinates may be sent to the USGS point service. Do not enable this on behalf of others without their consent. The default backend does not expose the measurement-storage endpoints. `MEASUREMENTS_ENABLED=true` plus a separate random `MEASUREMENTS_TOKEN` (32–128 URL-safe characters) enables legacy routes for a trusted, isolated research environment only. Both reads and writes require the bearer token. They store exact coordinates and do not provide multi-user authorization. Keep access logging disabled and do not expose this backend publicly. No public hosting by default.
 
 Open the [local API explorer](http://127.0.0.1:8000/docs) or query a point inside the seeded region.
 
