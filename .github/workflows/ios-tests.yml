@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: ios-tests-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   simulator:
@@ -38,6 +38,7 @@ jobs:
           fi
           xcodegen --version
           python3 scripts/make_native_atlas.py --check
+          python3 scripts/check_release_assets.py
           xcodegen generate
       - name: Choose an available iPhone
         id: device
