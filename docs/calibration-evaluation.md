@@ -42,7 +42,7 @@ Copy these six headers into a private CSV:
 sample_id,walk_id,cohort,source,predicted_dbm,reference_dbm
 ```
 
-Give each paired sample a unique ID. Use the same walk ID for every row collected on that walk. `cohort` identifies one compatible measurement setup: device, carrier, radio/band, manual metric, model version, and power reference. Use `manual_rsrp` only for a contemporaneous manual RSRP reading in dBm; do not substitute signal bars, Wi-Fi readings, throughput, or a 0–100 quality score. Cells with no valid reference are missing, not zero. Export a timestamped model snapshot separately and align it with the consented, stationary reading; don't later match whichever prediction minimizes its error. Input to this benchmark is the reduced **paired CSV**, not the raw app session export; a real field dataset needs reviewing and pairing first.
+Give each paired sample a unique ID. Use the same walk ID for every row collected on that walk. `cohort` identifies one compatible measurement setup: device, carrier, radio/band, manual metric, model version, and power reference. Use `manual_rsrp` only for a contemporaneous manual RSRP reading in dBm; do not substitute signal bars, Wi-Fi readings, throughput, or a 0–100 quality score. Cells with no valid reference are missing, not zero. Use the [iPhone paired-study export](field-test-protocol.md#4-export-and-evaluate) for reviewed contemporaneous pairs, or curate the same six columns privately. The raw notebook export is not directly compatible. Do not match whichever prediction minimizes error.
 
 ```sh
 python3 backend/scripts/evaluate_walks.py /path/to/private-pairs.csv --source manual_rsrp
