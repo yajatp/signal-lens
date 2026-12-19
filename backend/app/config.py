@@ -12,6 +12,7 @@ class Settings(BaseSettings):
 
     database_url: str = "postgresql+psycopg://localhost/signal_lens"
     opencellid_api_key: str = ""
+    measurements_enabled: bool = False  # Precise location storage is opt-in for private research.
 
     # Physics model defaults (documented heuristics — see spec §6)
     tower_eirp_dbm: float = 58.0        # typical macro-cell EIRP assumption
@@ -24,6 +25,7 @@ class Settings(BaseSettings):
     obstruction_penalty_cap_db: float = 40.0
     user_height_m: float = 1.5
     default_tower_height_m: float = 30.0
+    remote_elevation_enabled: bool = False   # opt in to sharing snapped points with USGS
     terrain_sample_count: int = 12      # elevation samples along the LOS path
 
 

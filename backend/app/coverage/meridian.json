@@ -1,0 +1,43 @@
+{
+  "id": "meridian",
+  "title": "Meridian Ward",
+  "description": "Two paths across an imaginary district: step behind the freight sheds, follow the open park, or inspect a ridge. Grid predictions are sampled every 40 m.",
+  "source": "Synthetic teaching fixture. The transmitter, buildings, terrain, and routes are invented. No measured signal or real address is represented.",
+  "bounds": {"min_x_m":0,"max_x_m":720,"min_y_m":0,"max_y_m":560},
+  "grid_spacing_m":40,
+  "towers":[{"id":"M-01","name":"Waterworks mast","x_m":80,"y_m":320,"height_m":30}],
+  "buildings":[
+    ["freight","Freight hall",188,267,260,322,29],
+    ["depot","Tram depot",312,237,395,284,25],
+    ["mill","Print mill",451,235,509,273,23],
+    ["studio","Studio court",330,309,393,348,15],
+    ["annex","Service annex",467,306,542,335,11],
+    ["hall","Transit hall",565,246,614,293,13],
+    ["foundry","Old foundry",198,353,261,390,12],
+    ["market","Market hall",548,125,607,157,9],
+    ["orchard","Park conservatory",228,113,265,135,6],
+    ["school","Workshop",105,383,145,410,9],
+    ["shop","Supply shop",48,163,77,190,9]
+  ],
+  "ridge":{"cx_m":310,"cy_m":425,"x_scale_m":86,"y_scale_m":48,"relief_m":43},
+  "missing_terrain_bounds":{"min_x_m":0,"max_x_m":42,"min_y_m":485,"max_y_m":560},
+  "landmarks":[
+    {"id":"plaza","name":"Open plaza","x_m":160,"y_m":200},
+    {"id":"arcade","name":"Depot shadow","x_m":520,"y_m":200},
+    {"id":"ridge","name":"Ridge overlook","x_m":560,"y_m":520},
+    {"id":"gap","name":"Unsurveyed corner","x_m":40,"y_m":520}
+  ],
+  "routes":[
+    {"id":"depot-walk","name":"Depot walk","points":[[120,200],[640,200]]},
+    {"id":"park-loop","name":"Park detour","points":[[120,200],[120,80],[640,80],[640,200]]}
+  ],
+  "assumptions":{
+    "frequency_mhz":1900,"exponent":2.9,"eirp_dbm":26,"reference_m":100,
+    "loss_per_building_db":13.5,"cap_db":40,"receiver_height_m":1.5,"threshold_dbm":-90,
+    "route_spacing_m":20,"profile_spacing_m":15,
+    "threshold_note":"Illustrative modeled-power cutoff for comparing routes; not a carrier service threshold.",
+    "coordinate_note":"Local flat metric plane, x east and y north. Zero is an arbitrary elevation datum.",
+    "terrain_note":"Idealized slope and Gaussian ridge sampled along each link. Unavailable terrain blocks a prediction.",
+    "building_note":"Synthetic buildings are level rectangular prisms; a ray crossing below a roof incurs one assumed loss per prism. Indoor receivers are excluded."
+  }
+}

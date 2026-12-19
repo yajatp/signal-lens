@@ -1,131 +1,143 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
-/// Walk-test mode: logs predicted vs. proxy-actual along a route every 10 s.
+struct CSVDocument: FileDocument {
+  static let readableContentTypes: [UTType] = [.commaSeparatedText]
+  let contents: Data
+  init(_ value: String) { contents = Data(value.utf8) }
+  init(configuration: ReadConfiguration) throws {
+    contents = configuration.file.regularFileContents ?? Data()
+  }
+  func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+    FileWrapper(regularFileWithContents: contents)
+  }
+}
 struct WalkTestView: View {
-    @EnvironmentObject private var locationManager: LocationManager
-    @EnvironmentObject private var proxyMonitor: SignalProxyMonitor
-    @StateObject private var recorder = WalkTestRecorder()
-
-    var body: some View {
-        NavigationStack {
-            ZStack {
-                GlassBackground()
-                
-                VStack(spacing: 16) {
-                    HStack(spacing: 16) {
-                        GlassCard(glowColor: .indigo) {
-                            stat("Samples", "\(recorder.samples.count)")
-                        }
-                        GlassCard(glowColor: .blue) {
-                            stat("Proxy", proxyMonitor.proxyScore.map { String(format: "%.0f", $0) } ?? "—")
-                        }
-                        GlassCard(glowColor: .purple) {
-                            stat("Est. dBm", proxyMonitor.estimatedDbm.map { "\(Int($0))" } ?? "—")
-                        }
-                    }
-                    .padding(.horizontal)
-                    .padding(.top)
-
-                    Button(action: toggle) {
-                        Label(
-                            recorder.isRecording ? "Stop Walk Test" : "Start Walk Test",
-                            systemImage: recorder.isRecording ? "stop.circle.fill" : "record.circle"
-                        )
-                        .font(.headline)
-                    }
-                    .buttonStyle(GlassButtonStyle(color: recorder.isRecording ? .red : .green))
-                    .padding(.horizontal)
-                    .disabled(!recorder.isRecording && locationManager.location == nil)
-
-                    if let err = recorder.lastError {
-                        Text(err)
-                            .font(.caption.bold())
-                            .foregroundStyle(.red)
-                            .padding(.horizontal)
-                    }
-
-                    if recorder.samples.isEmpty {
-                        Spacer()
-                        VStack(spacing: 12) {
-                            Image(systemName: "figure.walk.circle")
-                                .font(.system(size: 60))
-                                .foregroundStyle(.secondary)
-                            Text("No samples yet")
-                                .font(.headline)
-                            Text("Start a walk test to log predicted vs. actual signal along your route.")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                                .multilineTextAlignment(.center)
-                                .padding(.horizontal, 40)
-                        }
-                        Spacer()
-                    } else {
-                        ScrollView {
-                            LazyVStack(spacing: 12) {
-                                ForEach(recorder.samples.reversed()) { s in
-                                    VStack(alignment: .leading, spacing: 6) {
-                                        HStack {
-                                            Image(systemName: "checkmark.circle.fill")
-                                                .font(.caption)
-                                                .foregroundStyle(.green)
-                                            Text(s.timestamp, style: .time)
-                                                .font(.caption.bold())
-                                                .foregroundStyle(.white)
-                                            Spacer()
-                                            if let pred = s.predictedDbm {
-                                                Text("Pred: \(Int(pred)) dBm")
-                                                    .font(.caption.bold())
-                                                    .foregroundStyle(.cyan)
-                                            }
-                                            if let proxy = s.actualProxySignal {
-                                                Text("Proxy: \(Int(proxy))")
-                                                    .font(.caption.bold())
-                                                    .foregroundStyle(.secondary)
-                                            }
-                                        }
-                                        Text(String(format: "%.5f, %.5f · %d obstruction(s)", s.lat, s.lon, s.obstructionCount ?? 0))
-                                            .font(.caption2)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    .padding()
-                                    .liquidGlass(cornerRadius: 12, glowColor: .blue.opacity(0.5))
-                                }
-                            }
-                            .padding(.horizontal)
-                            .padding(.bottom, 20)
-                        }
-                    }
-                }
+  @EnvironmentObject private var recorder: WalkTestRecorder
+  @EnvironmentObject private var proxy: SignalProxyMonitor
+  @EnvironmentObject private var location: LocationManager
+  @State private var export = false, clear = false, exact = false
+  @State private var studyExport = false
+  @State private var exportNote: String?
+  var body: some View {
+    NavigationStack {
+      List {
+        Section("Foreground walk") {
+          Text(
+            "Records one recent GPS fix every 10 seconds to this phone. It does not upload your route. Leaving the app pauses recording. Resume after reading Field Test to keep the same walk group."
+          )
+          LabeledContent(
+            "Walk",
+            value: recorder.isRecording || recorder.isPaused
+              ? String(recorder.walkId.prefix(8)) : "Not recording")
+          LabeledContent("Notebook entries", value: "\(recorder.samples.count)")
+          Button(
+            recorder.isRecording
+              ? "Finish walk" : recorder.isPaused ? "Resume this walk" : "Start local walk with GPS"
+          ) {
+            if recorder.isRecording {
+              recorder.stop()
+              location.stop()
+            } else {
+              recorder.start(location: location, proxy: proxy)
             }
-            .navigationTitle("Walk Test")
-            .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
-            .toolbarColorScheme(.dark, for: .navigationBar)
-            .toolbar {
-                if !recorder.samples.isEmpty && !recorder.isRecording {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Clear") { recorder.clear() }
-                            .font(.subheadline.bold())
-                    }
-                }
+          }.buttonStyle(.borderedProminent)
+          if recorder.isPaused {
+            Button("Finish paused walk") {
+              recorder.stop()
+              location.stop()
             }
+          }
+          if let msg = recorder.message { Text(msg).font(.footnote) }
+          if let msg = location.message { Text(msg).font(.footnote) }
         }
-    }
-
-    private func stat(_ label: String, _ value: String) -> some View {
-        VStack {
-            Text(value).font(.title3.bold())
-            Text(label).font(.caption).foregroundStyle(.secondary)
+        Section("Optional connectivity probe") {
+          Text(
+            "One cellular TLS connection to Cloudflare downloads up to 256 KiB of test payload. It sends no GPS coordinates. A recent probe can annotate a walk sample; it cannot measure dBm."
+          )
+          Button(proxy.probing ? "Probing…" : "Run one cellular probe") { proxy.probe() }.disabled(
+            proxy.probing)
+          if let p = proxy.last {
+            LabeledContent("Time", value: p.at.formatted(date: .omitted, time: .shortened))
+            LabeledContent(
+              "TLS connection",
+              value: p.latency.map { String(format: "%.0f ms", $0) } ?? "Unavailable")
+            LabeledContent(
+              "Transfer rate",
+              value: p.throughput.map { String(format: "%.1f Mbps", $0) } ?? "Unavailable")
+            LabeledContent(
+              "Connectivity score",
+              value: p.score.map { String(format: "%.0f / 100", $0) } ?? "Unavailable")
+          }
+          if let msg = proxy.message { Text(msg).font(.footnote) }
         }
-    }
-
-    private func toggle() {
-        if recorder.isRecording {
-            recorder.stop()
-        } else {
-            recorder.start(
-                location: { [weak locationManager] in locationManager?.location },
-                proxy: { [weak proxyMonitor] in proxyMonitor?.proxyScore }
+        if !recorder.samples.isEmpty {
+          Section("Notebook · newest first") {
+            ForEach(Array(recorder.samples.suffix(20).reversed())) { s in
+              VStack(alignment: .leading, spacing: 4) {
+                Text(s.kind == .manual ? "Manual Field Test reading" : "Walk sample").font(
+                  .headline)
+                Text(s.timestamp.formatted()).font(.caption)
+                if let x = s.manualRsrpDbm { Text(String(format: "Reported RSRP %.1f dBm", x)) }
+                if let x = s.predictedDbm { Text(String(format: "Modeled power %.1f dBm", x)) }
+                if let x = s.proxyScore { Text(String(format: "Connectivity proxy %.0f/100", x)) }
+                if !s.context.isEmpty { Text(s.context).font(.caption) }
+              }
+            }
+          }
+          Section("Export") {
+            Toggle("Include precise GPS and timestamps", isOn: $exact)
+            Text(
+              exact
+                ? "This CSV can identify where and when you walked. Only save it somewhere you control."
+                : "Default CSV leaves out coordinates, timestamps and personal notes. Walk groups are retained."
             )
+            .font(.footnote)
+            Button("Save notebook CSV…") {
+              studyExport = false
+              export = true
+            }
+            let pairs = recorder.samples.filter { $0.isStudyPair }
+            if !pairs.isEmpty {
+              Button("Save paired study CSV (\(pairs.count))…") {
+                studyExport = true
+                export = true
+              }
+              Text(
+                "Reviewed pairs only. Always excludes coordinates, timestamps and notes; compare at least two independent walks from one cohort."
+              ).font(.footnote)
+            }
+            if let exportNote { Text(exportNote).font(.footnote) }
+          }
+        }
+        if !recorder.samples.isEmpty || recorder.message != nil {
+          Section { Button("Delete local notebook", role: .destructive) { clear = true } }
+        }
+      }.navigationTitle("Walk notebook")
+        .fileExporter(
+          isPresented: $export,
+          document: CSVDocument(
+            studyExport
+              ? FieldNote.studyCSV(recorder.samples)
+              : FieldNote.csv(recorder.samples, includeLocations: exact)),
+          contentType: .commaSeparatedText,
+          defaultFilename: studyExport ? "signal-lens-paired-study" : "signal-lens-field-notes"
+        ) { outcome in
+          switch outcome {
+          case .success: exportNote = "Export saved."
+          case .failure(let e): exportNote = e.localizedDescription
+          }
+          exact = false
+        }
+        .confirmationDialog(
+          "Delete the notes stored on this iPhone? Exported copies are not affected.",
+          isPresented: $clear
+        ) {
+          Button("Delete notebook", role: .destructive) {
+            recorder.clear()
+            location.stop()
+          }
         }
     }
+  }
 }

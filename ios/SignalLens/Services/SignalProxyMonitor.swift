@@ -1,228 +1,124 @@
+import Combine
 import Foundation
 import Network
 
-/// The iOS workaround for "no raw dBm API" (spec §3.2):
-/// NWPathMonitor for connection state + periodic latency/throughput probes as a
-/// live signal-quality proxy, locally corrected by Field Test Mode calibration entries.
+/// User-triggered, cellular-only TLS handshake + bounded HTTPS download.
 @MainActor
 final class SignalProxyMonitor: ObservableObject {
-    @Published var interfaceDescription = "unknown"
-    @Published var isConnected = false
-    @Published var latencyMs: Double?
-    @Published var throughputMbps: Double?
-    @Published var proxyScore: Double?      // 0–100 quality score
-    @Published var estimatedDbm: Double?    // heuristic dBm estimate incl. calibration offset
-    @Published var probing = false
-
-    private let monitor = NWPathMonitor(requiredInterfaceType: .cellular)
-    private var timer: Timer?
-
-    /// Rolling calibration offset (dB), updated whenever the user enters a Field Test value.
-    private var calibrationOffset: Double {
-        get { UserDefaults.standard.double(forKey: "calibrationOffsetDb") }
-        set { UserDefaults.standard.set(newValue, forKey: "calibrationOffsetDb") }
+  struct Result {
+    let at: Date, latency: Double?, throughput: Double?
+    var score: Double? { FieldNote.score(latencyMs: latency, throughputMbps: throughput) }
+  }
+  @Published private(set) var last: Result?
+  @Published private(set) var probing = false
+  @Published private(set) var message: String?
+  private var session: CellProbe?
+  var recent: Result? {
+    guard let last, Date().timeIntervalSince(last.at) <= 30 else { return nil }
+    return last
+  }
+  func probe() {
+    guard !probing else { return }
+    last = nil
+    message = nil
+    probing = true
+    let task = CellProbe()
+    session = task
+    task.run { [weak self, weak task] latency, throughput in
+      Task { @MainActor in
+        guard let self, let task, self.session === task else { return }
+        self.session = nil
+        self.probing = false
+        self.last = Result(at: Date(), latency: latency, throughput: throughput)
+        self.message =
+          latency == nil
+          ? "Cellular HTTPS endpoint unavailable. This is not a radio-power measurement." : nil
+      }
     }
+  }
+  func stop() {
+    session?.cancel()
+    session = nil
+    probing = false
+    last = nil
+    message = nil
+  }
+}
 
-    private static let latencyURL = URL(string: "https://www.gstatic.com/generate_204")!
-    private static let throughputURL = URL(string: "https://speed.cloudflare.com/__down?bytes=262144")!
-
-    init() {
-        // Only care about the cellular path status now
-        monitor.pathUpdateHandler = { [weak self] path in
-            Task { @MainActor in
-                guard let self else { return }
-                self.isConnected = path.status == .satisfied
-                self.interfaceDescription = self.isConnected ? "Cellular" : "Offline"
-            }
+/// All mutable network state lives on one serial queue, including the timeout and cancellation.
+private final class CellProbe: @unchecked Sendable {
+  private let queue = DispatchQueue(label: "signal-lens.explicit-cell-probe")
+  private let link: NWConnection
+  private var done: ((Double?, Double?) -> Void)?
+  private var start: UInt64 = 0, bodyStart: UInt64 = 0, bytes = Data()
+  private var handshake: Double?
+  private let expected = 262_144
+  init() {
+    let parameters = NWParameters.tls
+    parameters.requiredInterfaceType = .cellular
+    link = NWConnection(host: "speed.cloudflare.com", port: .https, using: parameters)
+  }
+  private func elapsed(_ since: UInt64) -> Double {
+    Double(DispatchTime.now().uptimeNanoseconds - since) / 1e9
+  }
+  func run(_ reply: @escaping (Double?, Double?) -> Void) {
+    queue.async {
+      self.done = reply
+      self.start = DispatchTime.now().uptimeNanoseconds
+      self.link.stateUpdateHandler = { [weak self] state in
+        guard let self, self.done != nil else { return }
+        switch state {
+        case .ready:
+          self.handshake = self.elapsed(self.start) * 1000
+          self.bodyStart = DispatchTime.now().uptimeNanoseconds
+          let text =
+            "GET /__down?bytes=262144 HTTP/1.1\r\nHost: speed.cloudflare.com\r\nConnection: close\r\nAccept-Encoding: identity\r\n\r\n"
+          self.link.send(
+            content: Data(text.utf8),
+            completion: .contentProcessed { [weak self] err in
+              if err != nil { self?.finish(nil) } else { self?.receive() }
+            })
+        case .failed(_), .cancelled: self.finish(nil)
+        default: break
         }
-        monitor.start(queue: DispatchQueue(label: "signal-lens.path-monitor"))
-        start()
+      }
+      self.link.start(queue: self.queue)
+      self.queue.asyncAfter(deadline: .now() + 10) { [weak self] in self?.finish(nil) }
     }
-
-    func start(interval: TimeInterval = 15) {
-        timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
-            Task { @MainActor in await self?.probe() }
-        }
-        Task { await probe() }
-    }
-
-    func stop() {
-        timer?.invalidate()
-        timer = nil
-    }
-
-    func probe() async {
-        guard isConnected, !probing else { return }
-        probing = true
-        defer { probing = false }
-
-        // Use low-level NWConnection to force traffic over the cellular interface
-        let latency = await performCellularLatencyPing()
-        let throughput = await performCellularThroughputTest()
-
-        latencyMs = latency
-        throughputMbps = throughput
-        recompute()
-    }
-
-    // MARK: - Forced Cellular Probes
-
-    private final class Resolver<T>: @unchecked Sendable {
-        private var continuation: CheckedContinuation<T, Never>?
-        private let lock = NSLock()
-        init(_ continuation: CheckedContinuation<T, Never>) {
-            self.continuation = continuation
-        }
-        func resume(returning value: T) {
-            lock.lock()
-            defer { lock.unlock() }
-            continuation?.resume(returning: value)
-            continuation = nil
-        }
-    }
-
-    private final class ThroughputState: @unchecked Sendable {
-        private let lock = NSLock()
-        private var _bytesReceived = 0
-        var bytesReceived: Int {
-            lock.lock()
-            defer { lock.unlock() }
-            return _bytesReceived
-        }
-        func add(_ count: Int) {
-            lock.lock()
-            defer { lock.unlock() }
-            _bytesReceived += count
-        }
-    }
-
-    /// Measures latency by timing a TLS handshake over the cellular radio.
-    private func performCellularLatencyPing() async -> Double? {
-        let params = NWParameters.tls
-        params.requiredInterfaceType = .cellular
-        let connection = NWConnection(host: "www.gstatic.com", port: .https, using: params)
-        
-        return await withCheckedContinuation { continuation in
-            let resolver = Resolver(continuation)
-            let t0 = Date()
-            
-            connection.stateUpdateHandler = { state in
-                switch state {
-                case .ready:
-                    connection.cancel()
-                    resolver.resume(returning: Date().timeIntervalSince(t0) * 1000)
-                case .failed(_), .cancelled:
-                    resolver.resume(returning: nil)
-                default:
-                    break
-                }
-            }
-            connection.start(queue: DispatchQueue.global())
-            
-            // 3-second timeout
-            Task {
-                try? await Task.sleep(nanoseconds: 3_000_000_000)
-                connection.cancel()
-                resolver.resume(returning: nil)
-            }
-        }
-    }
-
-    /// Measures throughput by downloading a 256KB payload exclusively over the cellular radio.
-    private func performCellularThroughputTest() async -> Double? {
-        let params = NWParameters.tls
-        params.requiredInterfaceType = .cellular
-        let connection = NWConnection(host: "speed.cloudflare.com", port: .https, using: params)
-        
-        return await withCheckedContinuation { continuation in
-            let resolver = Resolver(continuation)
-            let stateObj = ThroughputState()
-            let t1 = Date()
-            
-            @Sendable func finish() {
-                connection.cancel()
-                let seconds = Date().timeIntervalSince(t1)
-                let bytes = stateObj.bytesReceived
-                if seconds > 0 && bytes > 0 {
-                    let mbps = (Double(bytes) * 8) / seconds / 1_000_000
-                    resolver.resume(returning: mbps)
-                } else {
-                    resolver.resume(returning: nil)
-                }
-            }
-            
-            connection.stateUpdateHandler = { state in
-                switch state {
-                case .ready:
-                    let request = "GET /__down?bytes=262144 HTTP/1.1\r\nHost: speed.cloudflare.com\r\nConnection: close\r\n\r\n".data(using: .utf8)!
-                    connection.send(content: request, completion: .contentProcessed({ error in
-                        if error != nil { finish() }
-                    }))
-                    
-                    func receiveNext() {
-                        connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, isComplete, error in
-                            if let d = data { stateObj.add(d.count) }
-                            if isComplete || error != nil {
-                                finish()
-                            } else {
-                                receiveNext()
-                            }
-                        }
-                    }
-                    receiveNext()
-                    
-                case .failed(_), .cancelled:
-                    finish()
-                default:
-                    break
-                }
-            }
-            connection.start(queue: DispatchQueue.global())
-            
-            // 10-second timeout
-            Task {
-                try? await Task.sleep(nanoseconds: 10_000_000_000)
-                finish()
-            }
-        }
-    }
-
-    // MARK: - Calibration & Scoring
-
-    func applyCalibration(fieldTestDbm: Double) {
-        guard let estimate = uncalibratedDbm() else {
-            calibrationOffset = 0
-            return
-        }
-        let residual = fieldTestDbm - estimate
-        calibrationOffset = calibrationOffset * 0.7 + residual * 0.3
-        recompute()
-    }
-
-    private func recompute() {
-        proxyScore = Self.score(latencyMs: latencyMs, throughputMbps: throughputMbps)
-        if let base = uncalibratedDbm() {
-            estimatedDbm = base + calibrationOffset
+  }
+  func cancel() { queue.async { self.finish(nil) } }
+  private func receive() {
+    guard done != nil else { return }
+    link.receive(minimumIncompleteLength: 1, maximumLength: 32_768) {
+      [weak self] chunk, _, complete, error in
+      guard let self, self.done != nil else { return }
+      if let chunk { self.bytes.append(chunk) }
+      if self.bytes.count > self.expected + 16_384 || error != nil {
+        self.finish(nil)
+        return
+      }
+      if complete {
+        let rate: Double?
+        if let r = self.bytes.range(of: Data([13, 10, 13, 10])),
+          let header = String(data: self.bytes[..<r.lowerBound], encoding: .utf8)?.lowercased(),
+          header.hasPrefix("http/1.1 200 "), !header.contains("transfer-encoding:"),
+          self.bytes.count - r.upperBound == self.expected
+        {
+          rate = Double(self.expected * 8) / max(0.000001, self.elapsed(self.bodyStart)) / 1e6
         } else {
-            estimatedDbm = nil
+          rate = nil
         }
+        self.finish(rate)
+      } else {
+        self.receive()
+      }
     }
-
-    private func uncalibratedDbm() -> Double? {
-        guard let score = Self.score(latencyMs: latencyMs, throughputMbps: throughputMbps) else { return nil }
-        return -125 + (score / 100) * 50
-    }
-
-    static func score(latencyMs: Double?, throughputMbps: Double?) -> Double? {
-        guard latencyMs != nil || throughputMbps != nil else { return nil }
-        var parts: [Double] = []
-        if let lat = latencyMs {
-            parts.append(max(0, min(100, (500 - lat) / 4.8)))
-        }
-        if let tp = throughputMbps {
-            parts.append(max(0, min(100, tp * 2)))
-        }
-        return parts.reduce(0, +) / Double(parts.count)
-    }
+  }
+  private func finish(_ rate: Double?) {
+    guard let reply = done else { return }
+    done = nil
+    link.stateUpdateHandler = nil
+    link.cancel()
+    reply(handshake, rate)
+  }
 }

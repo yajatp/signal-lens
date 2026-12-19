@@ -15,5 +15,5 @@ def predict(
     height_m: float | None = Query(default=None, ge=0, le=500),
     db: Session = Depends(get_db),
 ):
-    """Physics-model signal prediction at a point, with the obstruction breakdown."""
+    """Model a candidate link; missing tower or terrain withholds the full estimate. Not a device measurement."""
     return engine.predict(db, lat, lon, height_m)

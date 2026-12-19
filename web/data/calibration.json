@@ -1,0 +1,87 @@
+{
+  "schema_version": 1,
+  "source": "synthetic",
+  "method": "leave-one-walk-out",
+  "units": "dB",
+  "accepted_rows": 26,
+  "excluded_rows": 2,
+  "exclusions": {
+    "missing_or_invalid_power": 1,
+    "not_selected_source": 1
+  },
+  "walk_count": 4,
+  "raw": {
+    "mae_db": 3.8654,
+    "bias_db": 3.1423
+  },
+  "corrected": {
+    "mae_db": 2.7346,
+    "bias_db": -0.5115
+  },
+  "walks": [
+    {
+      "walk_id": "arcade",
+      "n_train": 18,
+      "n_test": 8,
+      "offset_db": -2.85,
+      "raw": {
+        "mae_db": 5.925,
+        "bias_db": 5.925
+      },
+      "corrected": {
+        "mae_db": 3.075,
+        "bias_db": 3.075
+      }
+    },
+    {
+      "walk_id": "courtyard",
+      "n_train": 19,
+      "n_test": 7,
+      "offset_db": -3.4,
+      "raw": {
+        "mae_db": 3.8,
+        "bias_db": 3.8
+      },
+      "corrected": {
+        "mae_db": 0.8286,
+        "bias_db": 0.4
+      }
+    },
+    {
+      "walk_id": "ridge",
+      "n_train": 21,
+      "n_test": 5,
+      "offset_db": -4.4,
+      "raw": {
+        "mae_db": 1.88,
+        "bias_db": -1.88
+      },
+      "corrected": {
+        "mae_db": 6.28,
+        "bias_db": -6.28
+      }
+    },
+    {
+      "walk_id": "terrace",
+      "n_train": 20,
+      "n_test": 6,
+      "offset_db": -4.4,
+      "raw": {
+        "mae_db": 2.85,
+        "bias_db": 2.85
+      },
+      "corrected": {
+        "mae_db": 1.55,
+        "bias_db": -1.55
+      }
+    }
+  ],
+  "walks_with_lower_mae": 3,
+  "caveat": "Synthetic method check, not measured network performance. The reference labels are constructed.",
+  "example": {
+    "walk_id": "arcade",
+    "predicted_dbm": -51.8,
+    "reference_dbm": -58.6,
+    "source": "synthetic"
+  }
+}

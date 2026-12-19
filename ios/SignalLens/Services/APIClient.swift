@@ -1,54 +1,79 @@
 import Foundation
 
-/// Thin async client for the Signal Lens FastAPI backend.
-/// Base URL is user-configurable (Settings tab) — defaults to localhost for simulator use.
-struct APIClient {
-    static var baseURL: URL {
-        let raw = UserDefaults.standard.string(forKey: "backendURL") ?? "http://127.0.0.1:8000"
-        return URL(string: raw) ?? URL(string: "http://127.0.0.1:8000")!
-    }
+#if canImport(FoundationNetworking)
+  import FoundationNetworking
+#endif
 
-    private static let decoder: JSONDecoder = {
-        let d = JSONDecoder()
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let isoNoFraction = ISO8601DateFormatter()
-        d.dateDecodingStrategy = .custom { dec in
-            let s = try dec.singleValueContainer().decode(String.self)
-            if let date = iso.date(from: s) ?? isoNoFraction.date(from: s) { return date }
-            throw DecodingError.dataCorrupted(.init(codingPath: dec.codingPath, debugDescription: "Bad date: \(s)"))
-        }
-        return d
-    }()
-
-    static func predict(lat: Double, lon: Double) async throws -> Prediction {
-        var comps = URLComponents(url: baseURL.appendingPathComponent("predict"), resolvingAgainstBaseURL: false)!
-        comps.queryItems = [
-            URLQueryItem(name: "lat", value: String(lat)),
-            URLQueryItem(name: "lon", value: String(lon)),
-        ]
-        let (data, _) = try await URLSession.shared.data(from: comps.url!)
-        return try decoder.decode(Prediction.self, from: data)
+/// Read-only regional service. Device measurements never pass through this API.
+enum APIClient {
+  static let defaultBackend = "http://localhost:8000"
+  static var configured: String {
+    UserDefaults.standard.string(forKey: "backendURL") ?? defaultBackend
+  }
+  static func validated(_ raw: String) -> URL? {
+    guard let c = URLComponents(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)),
+      let host = c.host, !host.isEmpty,
+      c.user == nil, c.password == nil, c.query == nil, c.fragment == nil,
+      c.scheme == "https"
+        || (c.scheme == "http"
+          && ["localhost", "127.0.0.1", "::1", "[::1]"].contains(host.lowercased()))
+    else { return nil }
+    return c.url
+  }
+  enum Failure: LocalizedError {
+    case address, http(Int), response
+    var errorDescription: String? {
+      switch self {
+      case .address: return "Set a valid HTTPS backend URL (or HTTP localhost for the simulator)."
+      case .http(let s):
+        return
+          "The configured backend returned HTTP \(s). Check its data installation and settings."
+      case .response: return "The backend did not return an HTTP prediction response."
+      }
     }
-
-    static func towers(lat: Double, lon: Double, limit: Int = 50) async throws -> [Tower] {
-        var comps = URLComponents(url: baseURL.appendingPathComponent("towers"), resolvingAgainstBaseURL: false)!
-        comps.queryItems = [
-            URLQueryItem(name: "lat", value: String(lat)),
-            URLQueryItem(name: "lon", value: String(lon)),
-            URLQueryItem(name: "limit", value: String(limit)),
-        ]
-        let (data, _) = try await URLSession.shared.data(from: comps.url!)
-        return try decoder.decode([Tower].self, from: data)
-    }
-
-    @discardableResult
-    static func submitMeasurement(_ m: MeasurementIn) async throws -> MeasurementOut {
-        var req = URLRequest(url: baseURL.appendingPathComponent("measurements"))
-        req.httpMethod = "POST"
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.httpBody = try JSONEncoder().encode(m)
-        let (data, _) = try await URLSession.shared.data(for: req)
-        return try decoder.decode(MeasurementOut.self, from: data)
-    }
+  }
+  static func get<T: Decodable>(
+    _ path: String, lat: Double, lon: Double, extras: [URLQueryItem] = [], as type: T.Type
+  ) async throws -> T {
+    guard let base = validated(configured),
+      var c = URLComponents(url: base.appendingPathComponent(path), resolvingAgainstBaseURL: false)
+    else { throw Failure.address }
+    c.queryItems =
+      [
+        URLQueryItem(name: "lat", value: String(lat)),
+        URLQueryItem(name: "lon", value: String(lon)),
+      ] + extras
+    guard let u = c.url else { throw Failure.address }
+    var req = URLRequest(url: u)
+    req.timeoutInterval = 15
+    req.cachePolicy = .reloadIgnoringLocalCacheData
+    // Coordinates are sensitive: no disk cache, cookies or auth challenge persistence.
+    let config = URLSessionConfiguration.ephemeral
+    config.urlCache = nil
+    config.httpCookieStorage = nil
+    config.urlCredentialStorage = nil
+    let session = URLSession(configuration: config, delegate: RejectRedirects(), delegateQueue: nil)
+    defer { session.finishTasksAndInvalidate() }
+    let (data, response) = try await session.data(for: req)
+    guard let h = response as? HTTPURLResponse else { throw Failure.response }
+    guard (200..<300).contains(h.statusCode) else { throw Failure.http(h.statusCode) }
+    return try JSONDecoder().decode(type, from: data)
+  }
+  static func predict(lat: Double, lon: Double) async throws -> Prediction {
+    try await get("predict", lat: lat, lon: lon, as: Prediction.self)
+  }
+  static func towers(lat: Double, lon: Double, limit: Int = 50) async throws -> [Tower] {
+    try await get(
+      "towers", lat: lat, lon: lon, extras: [URLQueryItem(name: "limit", value: String(limit))],
+      as: [Tower].self)
+  }
+}
+private final class RejectRedirects: NSObject, URLSessionTaskDelegate {
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask,
+    willPerformHTTPRedirection response: HTTPURLResponse,
+    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void
+  ) {
+    completionHandler(nil)  // never forward map coordinates to a different destination
+  }
 }

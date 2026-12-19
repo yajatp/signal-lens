@@ -12,6 +12,26 @@ class ObstructionOut(BaseModel):
     clearance_m: float
 
 
+class LinkBudgetOut(BaseModel):
+    model_version: str
+    power_kind: str
+    status: str
+    baseline_dbm: float
+    distance_loss_db: float
+    obstruction_penalty_db: float | None
+    terrain_penalty_db: float | None
+    predicted_dbm: float | None
+    sensitivity_low_dbm: float | None
+    sensitivity_high_dbm: float | None
+    sensitivity_note: str
+    frequency_mhz: float
+    path_loss_exponent: float
+    assumed_eirp_dbm: float
+    reference_distance_m: float
+    loss_per_building_db: float
+    building_loss_cap_db: float
+
+
 class PredictionOut(BaseModel):
     lat: float
     lon: float
@@ -27,6 +47,13 @@ class PredictionOut(BaseModel):
     predicted_dbm: float | None
     obstructions: list[ObstructionOut]
     explanation: str
+    status: str
+    model_version: str
+    terrain_samples_available: int
+    terrain_samples_required: int
+    buildings_checked: int | None
+    link_budget: LinkBudgetOut | None
+    evidence: list[str]
 
 
 class TowerOut(BaseModel):

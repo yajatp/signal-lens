@@ -7,20 +7,43 @@ targets:
   SignalLens:
     type: application
     platform: iOS
-    sources: [SignalLens]
+    sources:
+      - path: SignalLens
+        excludes: [Resources, Info.plist]
+      - path: SignalLens/Resources
+        buildPhase: resources
     info:
       path: SignalLens/Info.plist
       properties:
         UILaunchScreen: {}
         NSLocationWhenInUseUsageDescription: >-
-          Signal Lens uses your location to predict signal strength where you are,
-          log walk-test routes, and anchor Field Test calibration entries.
+          Only when you choose: record a local walk, attach a position to a note, or select your location on the live map.
         NSAppTransportSecurity:
-          NSAllowsArbitraryLoads: true
+          NSAllowsLocalNetworking: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
     settings:
       base:
-        SWIFT_VERSION: "5.9"
+        SWIFT_VERSION: "5.0"
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGN_STYLE: Automatic
         TARGETED_DEVICE_FAMILY: "1"
+  SignalLensUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: SignalLens
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.yajatparmar.SignalLensUITests
+        TEST_TARGET_NAME: SignalLens
+        SWIFT_VERSION: "5.0"
+schemes:
+  SignalLens:
+    build:
+      targets:
+        SignalLens: all
+    test:
+      targets:
+        - SignalLensUITests

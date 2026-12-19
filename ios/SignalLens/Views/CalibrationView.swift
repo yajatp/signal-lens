@@ -1,143 +1,172 @@
+import CoreLocation
 import SwiftUI
 
-/// Manual Field Test Mode calibration flow (spec §3.2):
-/// the user reads real RSRP from iOS Field Test Mode and enters it here.
-/// The entry is logged server-side as ground truth AND used locally to correct
-/// the throughput→signal-quality mapping.
 struct CalibrationView: View {
-    @EnvironmentObject private var locationManager: LocationManager
-    @EnvironmentObject private var proxyMonitor: SignalProxyMonitor
-
-    @State private var rsrpText = ""
-    @State private var submitting = false
-    @State private var resultMessage: String?
-    @State private var resultIsError = false
-
-    var body: some View {
-        NavigationStack {
-            ZStack {
-                GlassBackground()
-                
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 20) {
-                        
-                        // How to use Section
-                        GlassSectionHeader(title: "Instructions")
-                        GlassCard(glowColor: .indigo) {
-                            VStack(alignment: .leading, spacing: 12) {
-                                Label("Dial *3001#12345#* and press call", systemImage: "phone.fill.connection")
-                                Label("Open LTE (or 5G) → Serving Cell Meas", systemImage: "list.bullet.rectangle.portrait")
-                                Label("Read the RSRP value (e.g. -98)", systemImage: "eye.fill")
-                                Label("Return here and enter it below", systemImage: "square.and.pencil")
-                            }
-                            .font(.subheadline)
-                            .foregroundStyle(.white)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        
-                        // Input Section
-                        GlassSectionHeader(title: "Field Test RSRP (dBm)")
-                        GlassCard(glowColor: .purple) {
-                            VStack(alignment: .leading, spacing: 14) {
-                                HStack {
-                                    Image(systemName: "hand.tap.fill")
-                                        .foregroundStyle(.purple)
-                                    TextField("-98", text: $rsrpText)
-                                        .keyboardType(.numbersAndPunctuation)
-                                        .font(.title3.bold())
-                                        .foregroundStyle(.white)
-                                }
-                                .padding(12)
-                                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 12)
-                                        .stroke(.white.opacity(0.15), lineWidth: 1)
-                                )
-                                
-                                if let loc = locationManager.location {
-                                    Text(String(format: "Location: %.5f, %.5f", loc.coordinate.latitude, loc.coordinate.longitude))
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                } else {
-                                    HStack {
-                                        ProgressView().scaleEffect(0.8)
-                                        Text("Waiting for GPS fix…")
-                                            .font(.caption)
-                                            .foregroundStyle(.orange)
-                                    }
-                                }
-                            }
-                        }
-                        
-                        // Action Section
-                        Button(action: submit) {
-                            HStack {
-                                if submitting {
-                                    ProgressView().tint(.white)
-                                } else {
-                                    Text("Submit Calibration Point")
-                                }
-                            }
-                        }
-                        .buttonStyle(GlassButtonStyle(color: .purple))
-                        .disabled(submitting || locationManager.location == nil || parsedRsrp == nil)
-                        
-                        if let msg = resultMessage {
-                            GlassCard(glowColor: resultIsError ? .red : .green) {
-                                Text(msg)
-                                    .font(.subheadline.bold())
-                                    .foregroundStyle(resultIsError ? .red : .green)
-                                    .frame(maxWidth: .infinity, alignment: .center)
-                            }
-                            .transition(.scale.combined(with: .opacity))
-                        }
-                        
-                        Text("Each calibration point corrects the live proxy estimate on this device and is stored server-side as ground truth for the ML residual model.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 16)
-                            .padding(.top, 10)
-                    }
-                    .padding()
-                }
+  @EnvironmentObject private var recorder: WalkTestRecorder
+  @EnvironmentObject private var location: LocationManager
+  @State private var text = "", context = "", result = "", cohort = ""
+  @State private var attach = false, busy = false, confirmed = false
+  @State private var snapshot: Snapshot?
+  @State private var pending = UUID()
+  private struct Snapshot { let position: CLLocation, model: Prediction, fetched: Date }
+  var body: some View {
+    NavigationStack {
+      Form {
+        Section("Manual observation") {
+          Text(
+            "Read the serving-cell RSRP from Field Test Mode on a supported iPhone, then transcribe it here. If you cannot identify RSRP, do not use bars or throughput instead."
+          )
+          TextField("RSRP in dBm, e.g. −98", text: $text).keyboardType(.numbersAndPunctuation)
+          TextField(
+            "Personal note, device or conditions (not exported)", text: $context, axis: .vertical)
+          if !text.isEmpty && parsed == nil {
+            Text("Use a number from −160 to −20 dBm.").font(.footnote)
+          }
+        }
+        Section("Optional GPS and model snapshot") {
+          Toggle("Attach GPS to this local entry", isOn: $attach)
+            .onChange(of: attach) { _, on in
+              invalidateRequest()
+              if on { location.start() } else if !recorder.isRecording { location.stop() }
             }
-            .navigationTitle("Calibrate")
-            .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
-            .toolbarColorScheme(.dark, for: .navigationBar)
-        }
-    }
-
-    private var parsedRsrp: Double? {
-        guard let value = Double(rsrpText.trimmingCharacters(in: .whitespaces)), (-160...(-20)).contains(value) else {
-            return nil
-        }
-        return value
-    }
-
-    private func submit() {
-        guard let rsrp = parsedRsrp, let loc = locationManager.location else { return }
-        submitting = true
-        resultMessage = nil
-        Task {
-            defer { submitting = false }
-            do {
-                let out = try await APIClient.submitMeasurement(MeasurementIn(
-                    lat: loc.coordinate.latitude,
-                    lon: loc.coordinate.longitude,
-                    actualProxySignal: proxyMonitor.proxyScore,
-                    actualFieldTestDbm: rsrp,
-                    source: "calibration"
-                ))
-                proxyMonitor.applyCalibration(fieldTestDbm: rsrp)
-                let delta = out.predictedDbm.map { String(format: "%+.1f dB vs. physics prediction", rsrp - $0) } ?? ""
-                resultMessage = "Saved. \(delta)"
-                resultIsError = false
-                rsrpText = ""
-            } catch {
-                resultMessage = "Failed to save: \(error.localizedDescription)"
-                resultIsError = true
+          if attach {
+            if let l = location.recent {
+              LabeledContent("GPS accuracy", value: String(format: "±%.0f m", l.horizontalAccuracy))
+            } else {
+              Text(location.message ?? "Waiting for a recent location…").font(.footnote)
             }
+            Button(busy ? "Fetching…" : "Fetch model at this location") { fetch() }
+              .disabled(location.recent == nil || busy)
+            Text(
+              "Fetch sends these coordinates, not your reading or note, to \(APIClient.validated(APIClient.configured)?.host ?? "invalid backend")."
+            ).font(.footnote)
+          }
+          if let s = snapshot {
+            LabeledContent("Modeled received power", value: AtlasScreen.power(s.model.predictedDbm))
+            LabeledContent("Candidate cell", value: s.model.towerId ?? "Unknown")
+            LabeledContent("Model", value: s.model.modelVersion ?? "Unknown")
+            Text("Stay at the sampled position. A model snapshot can be attached for 60 seconds.")
+              .font(.footnote)
+          }
+        }
+        if recorder.isRecording, let s = snapshot, s.model.predictedDbm != nil,
+          s.model.towerId != nil, s.model.modelVersion != nil
+        {
+          Section("Optional: include in a paired study") {
+            Text(
+              "Use only if you can check the reported serving cell against this candidate and verify the same device, carrier, radio/band, metric and model assumptions across walks. If not, leave this off."
+            )
+            Toggle("I verified cell, timing and comparable radio conditions", isOn: $confirmed)
+            if confirmed {
+              TextField("Anonymous cohort alias, e.g. PilotA", text: $cohort)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+              Text(
+                "Use the same alias only for comparable readings. Start with a letter; use letters, digits, . _ or -. Model version is appended. Do not enter identifying information."
+              ).font(.footnote)
+            }
+            Text(
+              "Received power ≠ RSRP. This pair describes an exploratory empirical relationship, not RF accuracy."
+            ).font(.footnote)
+          }
+        }
+        Section {
+          Button("Save manual field note") { save() }
+            .disabled(
+              parsed == nil || busy || (attach && location.recent == nil)
+                || (confirmed && studyKey == nil))
+          if !result.isEmpty { Text(result).font(.subheadline) }
+          Text(
+            "Saved locally in Walk. An unpaired reading is still useful. No proxy calibration or model training runs on the phone."
+          ).font(.footnote).foregroundStyle(.secondary)
+        }
+      }.navigationTitle("Field note")
+        .onDisappear {
+          invalidateRequest()
+          if !recorder.isRecording { location.stop() }
+          attach = false
         }
     }
+  }
+  private var parsed: Double? { FieldNote.rsrp(text.replacingOccurrences(of: "−", with: "-")) }
+  private var studyKey: String? {
+    guard confirmed, let alias = FieldNote.cohortAlias(cohort),
+      let version = snapshot?.model.modelVersion
+    else { return nil }
+    return FieldNote.studyKey(alias: alias, modelVersion: version)
+  }
+  private func invalidateRequest() {
+    pending = UUID()
+    snapshot = nil
+    confirmed = false
+    busy = false
+  }
+  private func fetch() {
+    guard let l = location.recent else { return }
+    invalidateRequest()
+    let ticket = pending
+    busy = true
+    result = ""
+    Task {
+      defer { if pending == ticket { busy = false } }
+      do {
+        let p = try await APIClient.predict(lat: l.coordinate.latitude, lon: l.coordinate.longitude)
+        guard pending == ticket else { return }
+        guard p.status == "modeled", p.predictedDbm != nil else {
+          result = "No complete model estimate. You can save a manual note without a pair."
+          return
+        }
+        snapshot = Snapshot(position: l, model: p, fetched: Date())
+        result = ""
+      } catch {
+        if pending == ticket {
+          result = error.localizedDescription + " You can still save an unpaired observation."
+        }
+      }
+    }
+  }
+  private func save() {
+    guard let rsrp = parsed else { return }
+    let fix = attach ? location.recent : nil
+    guard !attach || fix != nil else {
+      result = "No recent GPS fix. Turn off GPS attachment or try again."
+      return
+    }
+    var predicted: Double?
+    var key: String?
+    if let s = snapshot {
+      guard s.position.horizontalAccuracy <= 25 || !confirmed else {
+        invalidateRequest()
+        result = "GPS uncertainty exceeds 25 m. Record an unpaired note instead."
+        return
+      }
+      guard Date().timeIntervalSince(s.fetched) <= 60,
+        abs(s.position.timestamp.timeIntervalSinceNow) <= 90,
+        let fix, !confirmed || fix.horizontalAccuracy <= 25, fix.distance(from: s.position) <= 15
+      else {
+        invalidateRequest()
+        result = "Location changed or snapshot expired. Fetch again, or save without a pair."
+        return
+      }
+      predicted = s.model.predictedDbm
+      if confirmed {
+        guard recorder.isRecording, let valid = studyKey else {
+          result = "Enter a valid cohort alias during a foreground walk."
+          return
+        }
+        key = valid
+      }
+    }
+    do {
+      try recorder.saveManual(
+        rsrp: rsrp, location: snapshot?.position ?? fix, prediction: predicted, context: context,
+        studyCohort: key)
+      result =
+        key == nil
+        ? "Saved to this phone; not included in the paired study."
+        : "Validated pair saved to this walk. Export it from Walk."
+      invalidateRequest()
+      text = ""
+      context = ""
+    } catch { result = error.localizedDescription }
+  }
 }

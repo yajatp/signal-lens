@@ -21,9 +21,11 @@ def create_measurement(body: MeasurementIn, db: Session = Depends(get_db)):
         device_height_estimate=body.device_height_estimate,
         tower_id=pred.tower_id,
         tower_distance_m=pred.tower_distance_m,
-        obstruction_count=pred.obstruction_count,
-        obstruction_total_height_penalty=pred.obstruction_penalty_db,
-        terrain_penalty=pred.terrain_penalty_db,
+        obstruction_count=(pred.obstruction_count if pred.buildings_checked is not None else None),
+        obstruction_total_height_penalty=(
+            pred.obstruction_penalty_db if pred.buildings_checked is not None else None
+        ),
+        terrain_penalty=pred.terrain_penalty_db if pred.status == "modeled" else None,
         predicted_dbm=pred.predicted_dbm,
         actual_proxy_signal=body.actual_proxy_signal,
         actual_field_test_dbm=body.actual_field_test_dbm,

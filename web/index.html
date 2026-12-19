@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#f6f4eb">
+<meta name="description" content="Explore how terrain and buildings shape modeled radio reception on a synthetic neighborhood walk.">
+<title>Signal Lens · Field atlas</title><link rel="icon" href="mark.svg" type="image/svg+xml"><link rel="stylesheet" href="style.css"><script defer src="viz.js"></script><script defer src="app.js"></script>
+</head>
+<body><a class="skip" href="#workspace">Skip to workspace</a>
+<header class="mast"><div class="mast-inner"><a class="brand" href="#inspect"><img src="mark.svg" alt="" width="31" height="31">Signal Lens</a><div class="mast-right"><span class="edition">FIELD ATLAS / 01</span><a class="method-link" href="#method">Method <span aria-hidden="true">↘</span></a></div></div></header>
+<main><section class="hero"><div><p class="eyebrow"><span class="pulse"></span> Radio propagation study</p><h1>Follow the <em>signal.</em></h1><p class="intro">See what changes between a transmitter and a street corner.</p></div><div class="dataset"><span class="glyph" aria-hidden="true">⌗</span><div><b>Meridian Ward</b><small>Synthetic study area</small></div></div></section>
+<div class="bar"><nav id="modes" aria-label="Atlas views">
+<button data-mode="inspect"><i aria-hidden="true">01</i> Explore</button><button data-mode="compare"><i aria-hidden="true">02</i> Compare</button><button data-mode="walks"><i aria-hidden="true">03</i> Walks</button><button data-mode="validate"><i aria-hidden="true">04</i> Validate</button></nav></div>
+<section id="workspace" tabindex="-1" aria-label="Interactive workspace"><div class="empty"><strong>Opening the atlas…</strong><p>If this stays visible, serve the web folder with a local HTTP server and reopen the page.</p></div></section>
+<details id="method"><summary>How to read this atlas <span aria-hidden="true">+</span></summary><div class="notes"><p><b>Estimate, not reception.</b> The map uses invented transmitters, buildings and terrain. Each point is computed from an assumed transmitter power, distance and obstruction losses. The candidate is not a known serving cell. Hatching means a prediction is unavailable, not necessarily a weak signal. The color scale is fixed from −120 to −50 dBm. No location or device data is collected.</p><p><b>Three kinds of evidence.</b> Modeled received power (dBm) is not a calibrated RSRP reading. A manual field-test reading is a separate observation; latency and throughput are connectivity probes, not power readings. The validation fixture tests the analysis method, not field accuracy.</p></div></details>
+<footer><span><img src="mark.svg" alt="" width="20" height="20"> Signal Lens</span><span>Local research companion · No location access</span></footer></main><div id="live" class="sr" aria-live="polite" aria-atomic="true"></div></body></html>

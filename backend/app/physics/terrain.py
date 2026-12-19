@@ -6,9 +6,9 @@ heuristic: a knife-edge-flavored function of how deep the terrain pierces the
 LOS line — not a full diffraction model (that's a Phase 2+ refinement).
 """
 
-import math
 from dataclasses import dataclass
 
+from app.physics.budget import terrain_loss
 from app.physics.geo import interpolate_path
 from app.physics.los import line_height_at
 
@@ -23,9 +23,7 @@ class TerrainProfile:
 def terrain_penalty_db(max_intrusion_m: float) -> float:
     """Heuristic knife-edge-style penalty. 0 dB when terrain clears the line;
     grows with intrusion depth and saturates around 30 dB."""
-    if max_intrusion_m <= 0:
-        return 0.0
-    return min(30.0, 6.0 + 8.0 * math.log2(1.0 + max_intrusion_m))
+    return terrain_loss(max_intrusion_m)
 
 
 def profile_path(

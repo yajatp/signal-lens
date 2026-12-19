@@ -1,0 +1,385 @@
+{
+  "schema_version": 1,
+  "scenario": {
+    "id": "meridian",
+    "title": "Meridian Ward",
+    "bounds": {
+      "min_x_m": 0,
+      "max_x_m": 720,
+      "min_y_m": 0,
+      "max_y_m": 560
+    },
+    "towers": [
+      {
+        "id": "M-01",
+        "name": "Waterworks mast",
+        "x_m": 80,
+        "y_m": 320,
+        "height_m": 30,
+        "ground_m": 8.6
+      }
+    ],
+    "buildings": [
+      {
+        "id": "freight",
+        "name": "Freight hall",
+        "height_m": 29,
+        "ground_m": 9.685,
+        "footprint": [
+          [
+            188,
+            267
+          ],
+          [
+            260,
+            267
+          ],
+          [
+            260,
+            322
+          ],
+          [
+            188,
+            322
+          ]
+        ]
+      },
+      {
+        "id": "depot",
+        "name": "Tram depot",
+        "height_m": 25,
+        "ground_m": 10.61,
+        "footprint": [
+          [
+            312,
+            237
+          ],
+          [
+            395,
+            237
+          ],
+          [
+            395,
+            284
+          ],
+          [
+            312,
+            284
+          ]
+        ]
+      },
+      {
+        "id": "mill",
+        "name": "Print mill",
+        "height_m": 23,
+        "ground_m": 11.602,
+        "footprint": [
+          [
+            451,
+            235
+          ],
+          [
+            509,
+            235
+          ],
+          [
+            509,
+            273
+          ],
+          [
+            451,
+            273
+          ]
+        ]
+      },
+      {
+        "id": "studio",
+        "name": "Studio court",
+        "height_m": 15,
+        "ground_m": 11.405,
+        "footprint": [
+          [
+            330,
+            309
+          ],
+          [
+            393,
+            309
+          ],
+          [
+            393,
+            348
+          ],
+          [
+            330,
+            348
+          ]
+        ]
+      },
+      {
+        "id": "annex",
+        "name": "Service annex",
+        "height_m": 11,
+        "ground_m": 12.0,
+        "footprint": [
+          [
+            467,
+            306
+          ],
+          [
+            542,
+            306
+          ],
+          [
+            542,
+            335
+          ],
+          [
+            467,
+            335
+          ]
+        ]
+      },
+      {
+        "id": "hall",
+        "name": "Transit hall",
+        "height_m": 13,
+        "ground_m": 12.525,
+        "footprint": [
+          [
+            565,
+            246
+          ],
+          [
+            614,
+            246
+          ],
+          [
+            614,
+            293
+          ],
+          [
+            565,
+            293
+          ]
+        ]
+      },
+      {
+        "id": "foundry",
+        "name": "Old foundry",
+        "height_m": 12,
+        "ground_m": 15.12,
+        "footprint": [
+          [
+            198,
+            353
+          ],
+          [
+            261,
+            353
+          ],
+          [
+            261,
+            390
+          ],
+          [
+            198,
+            390
+          ]
+        ]
+      },
+      {
+        "id": "market",
+        "name": "Market hall",
+        "height_m": 9,
+        "ground_m": 12.043,
+        "footprint": [
+          [
+            548,
+            125
+          ],
+          [
+            607,
+            125
+          ],
+          [
+            607,
+            157
+          ],
+          [
+            548,
+            157
+          ]
+        ]
+      },
+      {
+        "id": "orchard",
+        "name": "Park conservatory",
+        "height_m": 6,
+        "ground_m": 9.344,
+        "footprint": [
+          [
+            228,
+            113
+          ],
+          [
+            265,
+            113
+          ],
+          [
+            265,
+            135
+          ],
+          [
+            228,
+            135
+          ]
+        ]
+      },
+      {
+        "id": "school",
+        "name": "Workshop",
+        "height_m": 9,
+        "ground_m": 9.485,
+        "footprint": [
+          [
+            105,
+            383
+          ],
+          [
+            145,
+            383
+          ],
+          [
+            145,
+            410
+          ],
+          [
+            105,
+            410
+          ]
+        ]
+      },
+      {
+        "id": "shop",
+        "name": "Supply shop",
+        "height_m": 9,
+        "ground_m": 8.03,
+        "footprint": [
+          [
+            48,
+            163
+          ],
+          [
+            77,
+            163
+          ],
+          [
+            77,
+            190
+          ],
+          [
+            48,
+            190
+          ]
+        ]
+      }
+    ],
+    "landmarks": [
+      {
+        "id": "plaza",
+        "name": "Open plaza",
+        "x_m": 160,
+        "y_m": 200,
+        "sample_id": "g-160-200"
+      },
+      {
+        "id": "arcade",
+        "name": "Depot shadow",
+        "x_m": 520,
+        "y_m": 200,
+        "sample_id": "g-520-200"
+      },
+      {
+        "id": "ridge",
+        "name": "Ridge overlook",
+        "x_m": 560,
+        "y_m": 520,
+        "sample_id": "g-560-520"
+      },
+      {
+        "id": "gap",
+        "name": "Unsurveyed corner",
+        "x_m": 40,
+        "y_m": 520,
+        "sample_id": "g-40-520"
+      }
+    ]
+  },
+  "samples": [
+    {
+      "id": "g-160-200",
+      "x_m": 160,
+      "y_m": 200,
+      "tower_id": "M-01",
+      "tower_distance_m": 144.22,
+      "obstruction_count": 0,
+      "obstruction_ids": [],
+      "baseline_dbm": -56.63,
+      "obstruction_penalty_db": 0.0,
+      "terrain_penalty_db": 0.0,
+      "predicted_dbm": -56.63,
+      "sensitivity_low_dbm": -57.26,
+      "sensitivity_high_dbm": -55.99
+    },
+    {
+      "id": "g-520-200",
+      "x_m": 520,
+      "y_m": 200,
+      "tower_id": "M-01",
+      "tower_distance_m": 456.07,
+      "obstruction_count": 2,
+      "obstruction_ids": [
+        "depot",
+        "freight"
+      ],
+      "baseline_dbm": -71.13,
+      "obstruction_penalty_db": 27.0,
+      "terrain_penalty_db": 0.0,
+      "predicted_dbm": -98.13,
+      "sensitivity_low_dbm": -106.76,
+      "sensitivity_high_dbm": -89.49
+    },
+    {
+      "id": "g-40-520",
+      "x_m": 40,
+      "y_m": 520,
+      "tower_id": "M-01",
+      "tower_distance_m": 203.96,
+      "obstruction_count": null,
+      "obstruction_ids": [],
+      "baseline_dbm": -60.99,
+      "obstruction_penalty_db": null,
+      "terrain_penalty_db": null,
+      "predicted_dbm": null,
+      "sensitivity_low_dbm": null,
+      "sensitivity_high_dbm": null
+    },
+    {
+      "id": "g-560-520",
+      "x_m": 560,
+      "y_m": 520,
+      "tower_id": "M-01",
+      "tower_distance_m": 520.0,
+      "obstruction_count": 0,
+      "obstruction_ids": [],
+      "baseline_dbm": -72.78,
+      "obstruction_penalty_db": 0.0,
+      "terrain_penalty_db": 30.0,
+      "predicted_dbm": -102.78,
+      "sensitivity_low_dbm": -105.64,
+      "sensitivity_high_dbm": -99.92
+    }
+  ],
+  "provenance": "Bundled landmark subset of the deterministic web/data/atlas.json synthetic export."
+}

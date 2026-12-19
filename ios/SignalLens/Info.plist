@@ -20,11 +20,11 @@
 	<string>1</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
-		<key>NSAllowsArbitraryLoads</key>
+		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Signal Lens uses your location to predict signal strength where you are, log walk-test routes, and anchor Field Test calibration entries.</string>
+	<string>Only when you choose: record a local walk, attach a position to a note, or select your location on the live map.</string>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UISupportedInterfaceOrientations</key>

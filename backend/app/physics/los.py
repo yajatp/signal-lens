@@ -7,8 +7,8 @@ is unit-testable with synthetic geometry, independent of the database.
 
 from dataclasses import dataclass
 
-from shapely import wkb
-from shapely.geometry import LineString, Polygon
+from geoalchemy2.shape import to_shape
+from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import transform as shp_transform
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -32,6 +32,7 @@ class Obstruction:
 class LosResult:
     obstructions: list[Obstruction]
     checked_buildings: int
+    has_local_footprints: bool = True  # locality, not a guarantee of OSM completeness
 
     @property
     def count(self) -> int:
@@ -60,15 +61,33 @@ def check_building_obstruction(
 ) -> tuple[bool, float, float]:
     """Return (obstructs, crossing_fraction, clearance_m) for one footprint.
 
-    The crossing point is the midpoint of the segment of the path inside the
-    footprint. A building obstructs when its roof (ground + height) exceeds the
-    LOS line elevation there.
+    For a level roof, the lowest LOS elevation inside its footprint determines
+    obstruction. Ignore a tangent point or a path lying only on an exterior edge.
     """
-    crossing = path_utm.intersection(footprint_utm)
-    if crossing.is_empty:
+    if path_utm.length == 0:
         return False, 0.0, float("inf")
-    mid = crossing.centroid
-    fraction = path_utm.project(mid) / path_utm.length if path_utm.length > 0 else 0.0
+
+    def inside_intervals(geometry):
+        if geometry.is_empty:
+            return
+        if geometry.geom_type == "LineString":
+            # Each component can include boundary-only portions. Split at
+            # segment vertices so a shared exterior edge is never counted.
+            coords = list(geometry.coords)
+            for a, b in zip(coords, coords[1:]):
+                piece = LineString((a, b))
+                if piece.length and footprint_utm.contains(piece.interpolate(.5, normalized=True)):
+                    yield path_utm.project(Point(a), normalized=True)
+                    yield path_utm.project(Point(b), normalized=True)
+        elif hasattr(geometry, "geoms"):
+            for part in geometry.geoms:
+                yield from inside_intervals(part)
+
+    fractions = list(inside_intervals(path_utm.intersection(footprint_utm)))
+    if not fractions:
+        return False, 0., float("inf")
+    ascending = tower_ground_m + tower_height_m >= user_ground_m + user_height_m
+    fraction = min(fractions) if ascending else max(fractions)
     line_elev = line_height_at(
         fraction, user_ground_m, user_height_m, tower_ground_m, tower_height_m
     )
@@ -97,13 +116,21 @@ def find_obstructions(
     )
     buildings = list(candidates.scalars())
 
+    if not buildings:
+        # An empty source table must not masquerade as an unobstructed path.
+        # With no intersecting footprints, require at least some local map
+        # context (not proof the OSM import is exhaustive).
+        nearby = select(Building.id).where(func.ST_DWithin(
+            func.Geography(Building.geom), func.Geography(path_geom), 1000.)).limit(1)
+        return LosResult([], 0, db.execute(nearby).first() is not None)
+
     epsg = geo.utm_epsg_for(user_lon, user_lat)
     to_utm = lambda lon, lat: geo.to_utm(lon, lat, epsg)  # noqa: E731
     path_utm = LineString([to_utm(user_lon, user_lat), to_utm(tower_lon, tower_lat)])
 
     obstructions: list[Obstruction] = []
     for b in buildings:
-        footprint = wkb.loads(bytes(b.geom.data))
+        footprint = to_shape(b.geom)
         footprint_utm = shp_transform(lambda x, y: to_utm(x, y), footprint)
         # Ground under the building: caller-provided terrain, else endpoint interpolation.
         centroid = footprint.centroid

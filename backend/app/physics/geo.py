@@ -14,7 +14,7 @@ def distance_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
 
 
 def utm_epsg_for(lon: float, lat: float) -> int:
-    zone = int((lon + 180) // 6) + 1
+    zone = max(1, min(60, int((lon + 180) // 6) + 1))
     return (32600 if lat >= 0 else 32700) + zone
 
 
@@ -37,7 +37,7 @@ def interpolate_path(
     lat1: float, lon1: float, lat2: float, lon2: float, n: int
 ) -> list[tuple[float, float]]:
     """n evenly spaced (lat, lon) points along the geodesic, endpoints included."""
-    if n < 2:
+    if n <= 2:
         return [(lat1, lon1), (lat2, lon2)]
     pts = _geod.npts(lon1, lat1, lon2, lat2, n - 2)
     return [(lat1, lon1)] + [(la, lo) for lo, la in pts] + [(lat2, lon2)]
