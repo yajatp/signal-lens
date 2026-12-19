@@ -2,7 +2,7 @@
 Signal Lens opens on **Atlas**, a bundled extract of the same fictional Meridian Ward used in the browser. Nothing requests your location, downloads map tiles, contacts a server, or probes the network on launch. Pin Open plaza, select Depot shadow and inspect the signed distance, roof and terrain contributions. Inspect Unsurveyed corner to see the difference between missing evidence and zero loss.
 
 ## Build on a Mac
-Install Xcode and XcodeGen, then run from `ios/`:
+Install Xcode and XcodeGen, then run from `ios/`. The hosted workflow uses Xcode 26.2 for an unsigned Release build and simulator tests. The app deployment target is iOS 17; [Apple’s separate App Store upload floor](https://developer.apple.com/support/upcoming-requirements/requirement-20260428a/) is Xcode 26 and iOS 26 SDK:
 ```bash
 xcodegen generate
 xcodebuild -scheme SignalLens -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
