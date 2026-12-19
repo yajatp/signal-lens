@@ -12,7 +12,7 @@ For the committed Apple UI smoke tests, run `xcodebuild -scheme SignalLens -show
 ```bash
 xcodebuild -scheme SignalLens -destination 'platform=iOS Simulator,id=YOUR_SIMULATOR_UDID' CODE_SIGNING_ALLOWED=NO test
 ```
-The UI suite navigates the bundled scenario, pins two locations, checks a missing-data receiver, and checks the opt-ins before any live map or field-note request. It was not executed on Linux.
+The UI suite navigates the bundled scenario, pins two locations, checks a missing-data receiver, and checks the opt-ins before any live map or field-note request. It is separate from the Linux core checks and runs in the public repository's [iPhone simulator workflow](https://github.com/yajatp/signal-lens/actions/workflows/ios-tests.yml), without signing secrets or a live RF backend. Check the Actions run for its actual outcome.
 Select an iPhone simulator or a signed physical-device target in Xcode. Only the live map needs a regional backend. Set a private **HTTPS** service in Settings (HTTP localhost is permitted for simulator development). Read-only map requests send the selected coordinate; a live backend with remote elevation enabled may forward rounded coordinates. Use the cached-only backend for private fieldwork. Apple Maps requests tiles when the live map is opened.
 
 ## Run the native core checks (Swift 6 tested on Linux)

@@ -1,0 +1,66 @@
+name: iPhone simulator
+
+on:
+  push:
+    branches: [main]
+    paths: ["ios/**", "web/data/atlas.json", ".github/workflows/ios-tests.yml"]
+  pull_request:
+    paths: ["ios/**", "web/data/atlas.json", ".github/workflows/ios-tests.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-tests-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    # Standard public-repo runner; no certificates or account required.
+    if: ${{ !github.event.repository.private }}
+    runs-on: macos-15
+    timeout-minutes: 18
+    defaults:
+      run:
+        shell: bash
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check Xcode and generate the project
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes
+          if ! command -v xcodegen >/dev/null; then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+          fi
+          xcodegen --version
+          python3 scripts/make_native_atlas.py --check
+          xcodegen generate
+      - name: Choose an available iPhone
+        id: device
+        run: |
+          id="$(xcrun simctl list devices available --json | python3 scripts/select_simulator.py)"
+          printf 'udid=%s\n' "$id" >> "$GITHUB_OUTPUT"
+      - name: Build against Apple SDK and run XCTest
+        env:
+          SIMULATOR_UDID: ${{ steps.device.outputs.udid }}
+        run: |
+          bundle="$RUNNER_TEMP/SignalLens.xcresult"
+          xcodebuild test \
+            -project SignalLens.xcodeproj \
+            -scheme SignalLens \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" \
+            -destination-timeout 120 \
+            -parallel-testing-enabled NO \
+            -resultBundlePath "$bundle" \
+            CODE_SIGNING_ALLOWED=NO
+      - name: Read simulator results
+        if: always()
+        run: |
+          bundle="$RUNNER_TEMP/SignalLens.xcresult"
+          if [[ -d "$bundle" ]]; then
+            xcrun xcresulttool get test-results summary --path "$bundle"
+          fi
