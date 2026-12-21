@@ -29,10 +29,14 @@ struct WalkTestView: View {
             "Records one recent GPS fix every 10 seconds to this phone. It does not upload your route. Leaving the app pauses recording. Resume after reading Field Test to keep the same walk group."
           )
           LabeledContent(
-            "Walk",
-            value: recorder.isRecording || recorder.isPaused
-              ? String(recorder.walkId.prefix(8)) : "Not recording")
-          LabeledContent("Notebook entries", value: "\(recorder.samples.count)")
+            "Status",
+            value: recorder.isRecording
+              ? (location.recent == nil ? "Waiting for location" : "Recording")
+              : (recorder.isPaused ? "Paused" : "Not recording"))
+          if recorder.isRecording || recorder.isPaused {
+            LabeledContent("Walk ID", value: String(recorder.walkId.prefix(8)))
+          }
+          LabeledContent("Saved entries", value: "\(recorder.samples.count)")
           Button(
             recorder.isRecording
               ? "Finish walk" : recorder.isPaused ? "Resume this walk" : "Start local walk with GPS"
@@ -57,8 +61,12 @@ struct WalkTestView: View {
           Text(
             "One cellular TLS connection to Cloudflare downloads up to 256 KiB of test payload. It sends no GPS coordinates. A recent probe can annotate a walk sample; it cannot measure dBm."
           )
-          Button(proxy.probing ? "Probing…" : "Run one cellular probe") { proxy.probe() }.disabled(
-            proxy.probing)
+          if proxy.probing {
+            ProgressView("Testing cellular connection…")
+            Button("Cancel probe", role: .cancel) { proxy.stop() }
+          } else {
+            Button("Run one cellular probe") { proxy.probe() }
+          }
           if let p = proxy.last {
             LabeledContent("Time", value: p.at.formatted(date: .omitted, time: .shortened))
             LabeledContent(
@@ -68,13 +76,22 @@ struct WalkTestView: View {
               "Transfer rate",
               value: p.throughput.map { String(format: "%.1f Mbps", $0) } ?? "Unavailable")
             LabeledContent(
-              "Connectivity score",
+              "Connectivity score (not dBm)",
               value: p.score.map { String(format: "%.0f / 100", $0) } ?? "Unavailable")
           }
           if let msg = proxy.message { Text(msg).font(.footnote) }
         }
-        if !recorder.samples.isEmpty {
+        if recorder.samples.isEmpty {
+          Section("Notebook") {
+            Text("No saved entries. Record a walk here, or use Field note to save a reading without GPS.")
+              .foregroundStyle(.secondary)
+          }
+        } else {
           Section("Notebook · newest first") {
+            if recorder.samples.count > 20 {
+              Text("Showing the latest 20 of \(recorder.samples.count) entries. The notebook CSV includes them all.")
+                .font(.footnote).foregroundStyle(.secondary)
+            }
             ForEach(Array(recorder.samples.suffix(20).reversed())) { s in
               VStack(alignment: .leading, spacing: 4) {
                 Text(s.kind == .manual ? "Manual Field Test reading" : "Walk sample").font(
@@ -84,7 +101,7 @@ struct WalkTestView: View {
                 if let x = s.predictedDbm { Text(String(format: "Modeled power %.1f dBm", x)) }
                 if let x = s.proxyScore { Text(String(format: "Connectivity proxy %.0f/100", x)) }
                 if !s.context.isEmpty { Text(s.context).font(.caption) }
-              }
+              }.accessibilityElement(children: .combine)
             }
           }
           Section("Export") {

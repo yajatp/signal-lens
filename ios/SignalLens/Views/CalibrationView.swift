@@ -13,6 +13,8 @@ struct CalibrationView: View {
   @State private var confirmed = false
   @State private var snapshot: Snapshot?
   @State private var pending = UUID()
+  private enum Input: Hashable { case reading, note, cohort }
+  @FocusState private var input: Input?
   private struct Snapshot { let position: CLLocation, model: Prediction, fetched: Date }
   var body: some View {
     NavigationStack {
@@ -21,9 +23,20 @@ struct CalibrationView: View {
           Text(
             "Read the serving-cell RSRP from Field Test Mode on a supported iPhone, then transcribe it here. If you cannot identify RSRP, do not use bars or throughput instead."
           )
-          TextField("RSRP in dBm, e.g. −98", text: $text).keyboardType(.numbersAndPunctuation)
-          TextField(
-            "Personal note, device or conditions (not exported)", text: $context, axis: .vertical)
+          VStack(alignment: .leading, spacing: 6) {
+            Text("Serving-cell RSRP (dBm)").font(.subheadline.bold())
+            TextField("Example: −98", text: $text)
+              .keyboardType(.numbersAndPunctuation).focused($input, equals: .reading)
+              .accessibilityLabel("Serving-cell RSRP in dBm")
+              .accessibilityIdentifier("note.rsrp")
+          }
+          VStack(alignment: .leading, spacing: 6) {
+            Text("Personal note (optional)").font(.subheadline.bold())
+            TextField("Device or conditions", text: $context, axis: .vertical)
+              .focused($input, equals: .note).accessibilityLabel("Personal note")
+            Text("Stays on this phone; never included in exports.")
+              .font(.footnote).foregroundStyle(.secondary)
+          }
           if !text.isEmpty && parsed == nil {
             Text("Use a number from −160 to −20 dBm.").font(.footnote)
           }
@@ -64,6 +77,8 @@ struct CalibrationView: View {
             Toggle("I verified cell, timing and comparable radio conditions", isOn: $confirmed)
             if confirmed {
               TextField("Anonymous cohort alias, e.g. PilotA", text: $cohort)
+                .focused($input, equals: .cohort)
+                .accessibilityLabel("Anonymous cohort alias")
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
               Text(
                 "Use the same alias only for comparable readings. Start with a letter; use letters, digits, . _ or -. Model version is appended. Do not enter identifying information."
@@ -85,6 +100,13 @@ struct CalibrationView: View {
           ).font(.footnote).foregroundStyle(.secondary)
         }
       }.navigationTitle("Field note")
+        .scrollDismissesKeyboard(.interactively)
+        .toolbar {
+          ToolbarItemGroup(placement: .keyboard) {
+            Spacer()
+            Button("Done") { input = nil }
+          }
+        }
         .onDisappear {
           invalidateRequest()
           if !recorder.isRecording { location.stop() }
@@ -170,6 +192,7 @@ struct CalibrationView: View {
         ? "Saved to this phone; not included in the paired study."
         : "Validated pair saved to this walk. Export it from Walk."
       invalidateRequest()
+      input = nil
       text = ""
       context = ""
     } catch { result = error.localizedDescription }

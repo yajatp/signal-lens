@@ -40,6 +40,37 @@ final class SignalLensUITests: XCTestCase {
     XCTAssertFalse(app.buttons["Save manual field note"].isEnabled)
   }
 
+  func testFieldToolsHaveLabelsAndStayIdleUntilRequested() throws {
+    let app = XCUIApplication()
+    app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+    app.launch()
+    app.tabBars.buttons["Walk"].tap()
+    // Looking at a walk/probe must not start one.
+    XCTAssertTrue(app.buttons["Start local walk with GPS"].waitForExistence(timeout: 4))
+    let probe = app.buttons["Run one cellular probe"]
+    reveal(probe, in: app, direction: .up)
+    XCTAssertFalse(app.buttons["Cancel probe"].exists)
+
+    app.tabBars.buttons["Field note"].tap()
+    let reading = app.textFields["note.rsrp"]
+    XCTAssertTrue(reading.waitForExistence(timeout: 3))
+    XCTAssertEqual(reading.label, "Serving-cell RSRP in dBm")
+    reading.tap()
+    reading.typeText("12")
+    app.buttons["Done"].firstMatch.tap()
+    XCTAssertTrue(app.staticTexts["Use a number from −160 to −20 dBm."].exists)
+    XCTAssertEqual(app.switches["Attach GPS to this local entry"].value as? String, "0")
+    let save = app.buttons["Save manual field note"]
+    reveal(save, in: app, direction: .up)
+    XCTAssertFalse(save.isEnabled)
+
+    app.tabBars.buttons["Settings"].tap()
+    let address = app.textFields["settings.address"]
+    XCTAssertTrue(address.waitForExistence(timeout: 3))
+    XCTAssertEqual(address.label, "Server address")
+    XCTAssertTrue(app.buttons["Save backend"].exists)
+  }
+
   private enum ScrollDirection { case up, down }
   private func reveal(_ element: XCUIElement, in app: XCUIApplication, direction: ScrollDirection) {
     for _ in 0..<6 where !element.isHittable {
