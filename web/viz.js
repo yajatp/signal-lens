@@ -51,7 +51,7 @@ const Survey = (() => {
     }
     const scaleOrigin=[55,371];svg+=line([scaleOrigin,[scaleOrigin[0]+88,scaleOrigin[1]+19]],'stroke="#b7cfb9" stroke-width="2"');
     svg+=txt(53,401,'100 m · east','fill="#bdd5c3" font-size="12"')+txt(30,36,'FIG. 01  /  MERIDIAN','fill="#c8d7ad" font-size="13" letter-spacing="2"')+txt(30,55,'OBLIQUE FIELD SHEET','fill="#a9c1ad" font-size="10" letter-spacing="1.7"');
-    return '<svg class="plot" id="mapplot" tabindex="0" role="img" aria-label="Meridian district signal map. Use arrow keys to move selection, or use the location controls." viewBox="0 0 920 430" xmlns="http://www.w3.org/2000/svg" font-family="ui-monospace,monospace" font-size="13">'+svg+'</svg>';
+    return '<svg class="plot" id="mapplot" tabindex="0" role="group" aria-label="Meridian district signal map" aria-describedby="map-instructions" viewBox="0 0 920 430" xmlns="http://www.w3.org/2000/svg" font-family="ui-monospace,monospace" font-size="13">'+svg+'</svg>';
   }
   function profile(v) {
     const a=v.profile||[];if(!Number.isFinite(v.predicted_dbm)||a.length<2)return '<div class="notice">No usable link profile at this point. Missing data is not a clear path.</div>';
