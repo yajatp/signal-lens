@@ -13,8 +13,9 @@ final class SignalLensUITests: XCTestCase {
     let pin = app.buttons["atlas.pin"]
     reveal(pin, in: app, direction: .up)
     pin.tap()
-    reveal(picker, in: app, direction: .down)
-    picker.tap()
+    let compare = app.buttons["atlas.compareReceiver"]
+    reveal(compare, in: app, direction: .up)
+    compare.tap()
     app.buttons["Depot shadow"].firstMatch.tap()
     XCTAssertEqual(power.label, "-98.1 dBm")
     let delta = app.staticTexts["atlas.delta"]

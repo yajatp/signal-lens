@@ -9,13 +9,13 @@ struct AtlasScreen: View {
     NavigationStack {
       ScrollView {
         VStack(alignment: .leading, spacing: 18) {
-          Text("SIGNAL LENS   /   FIELD ATLAS 01")
+          Text("Meridian Ward · Field atlas 01")
             .font(.caption.monospaced().bold()).foregroundStyle(.secondary)
-          Text("Around the corner").font(.largeTitle.bold())
+          Text("Around the corner").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
           Text(
-            "What changes when you move behind a building? Compare two receivers looking toward the same candidate transmitter."
+            "Step behind the depot and compare the modeled signal with the open plaza. Both receivers point toward the same candidate tower."
           )
-          Label("Synthetic map · no GPS or internet", systemImage: "square.stack.3d.up")
+          Label("Fictional district · works offline", systemImage: "square.stack.3d.up")
             .font(.caption.bold())
           if let a = atlas, let v = a.scenario.landmarks.first(where: { $0.id == selected }),
             let s = a.sample(v.sampleId)
@@ -23,6 +23,8 @@ struct AtlasScreen: View {
             AtlasDiagram(atlas: a, selected: v, sample: s)
               .aspectRatio(1.55, contentMode: .fit)
               .clipShape(RoundedRectangle(cornerRadius: 18))
+              .accessibilityElement(children: .ignore)
+              .accessibilityAddTraits(.isImage)
               .accessibilityLabel(
                 "Schematic of \(a.scenario.title). Receiver at \(v.name); candidate tower \(s.towerId ?? "unknown"); \(s.obstructionCount.map(String.init) ?? "unknown") modeled obstructions."
               )
@@ -32,7 +34,7 @@ struct AtlasScreen: View {
                 ForEach(a.scenario.landmarks) { l in Text(l.name).tag(l.id) }
               }.pickerStyle(.menu).accessibilityIdentifier("atlas.receiver")
               Text(Self.power(s.predictedDbm)).font(.largeTitle.monospacedDigit().bold()).accessibilityIdentifier("atlas.power")
-              Text("MODELED RECEIVED POWER").font(.caption2.monospaced().bold())
+              Text("Estimated received power").font(.caption.bold())
               Text(
                 s.predictedDbm == nil
                   ? "Required inputs are missing here. No complete estimate."
@@ -62,12 +64,20 @@ struct AtlasScreen: View {
               }
             }.fieldPlate()
             VStack(alignment: .leading, spacing: 10) {
-              Text("Compare two positions").font(.headline)
+              Text("Compare two positions").font(.headline).accessibilityAddTraits(.isHeader)
               if let pinned, let l = a.scenario.landmarks.first(where: { $0.id == pinned }),
                 let p = a.sample(l.sampleId)
               {
-                Text("\(l.name) → \(v.name)").font(.subheadline.bold())
-                if let b = s.predictedDbm, let base = p.predictedDbm {
+                LabeledContent("Reference", value: l.name)
+                Picker("Compare with", selection: $selected) {
+                  ForEach(a.scenario.landmarks) { landmark in Text(landmark.name).tag(landmark.id) }
+                }
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("atlas.compareReceiver")
+                if l.id == v.id {
+                  Text("Choose a different receiver to see the change from your reference.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                } else if let b = s.predictedDbm, let base = p.predictedDbm {
                   Text(String(format: "%+.1f dB", b - base)).font(.title2.monospacedDigit().bold()).accessibilityIdentifier("atlas.delta")
                   if let d0 = p.baselineDbm, let d1 = s.baselineDbm,
                     let b0 = p.obstructionPenaltyDb, let b1 = s.obstructionPenaltyDb,
@@ -88,19 +98,24 @@ struct AtlasScreen: View {
                 Button("Clear reference") { self.pinned = nil }
               } else {
                 Text(
-                  "Pin a reference, then select another receiver. The comparison holds the scenario fixed."
+                  "Pin this receiver as your reference. Then choose the second position here."
                 ).font(.subheadline)
               }
               if pinned != selected {
-                Button("Pin " + v.name) { pinned = selected }.buttonStyle(.borderedProminent).accessibilityIdentifier("atlas.pin")
+                Button(pinned == nil ? "Pin " + v.name : "Use " + v.name + " as reference") {
+                  pinned = selected
+                }.buttonStyle(.borderedProminent).accessibilityIdentifier("atlas.pin")
               }
             }.fieldPlate()
           } else if let problem {
             ContentUnavailableView(
               "Atlas unavailable", systemImage: "map", description: Text(problem))
+          } else {
+            ProgressView("Opening the bundled atlas…")
           }
         }.padding()
       }
+      .background(Color(uiColor: .systemGroupedBackground))
       .navigationBarTitleDisplayMode(.inline)
       .task {
         guard atlas == nil else { return }
@@ -127,7 +142,7 @@ struct AtlasScreen: View {
 extension View {
   func fieldPlate() -> some View {
     self.frame(maxWidth: .infinity, alignment: .leading).padding()
-      .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 16))
+      .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
   }
 }
 private struct AtlasDiagram: View {
@@ -159,7 +174,7 @@ private struct AtlasDiagram: View {
         p.closeSubpath()
         let c = sample.obstructionIds.contains(building.id) ? orange : ink
         ctx.fill(p, with: .color(c.opacity(0.16)))
-        ctx.stroke(p, with: .color(c), lineWidth: 1)
+        ctx.stroke(p, with: .color(c), lineWidth: sample.obstructionIds.contains(building.id) ? 2.5 : 1)
       }
       let receiver = point(sample.xM, sample.yM)
       if let tower = atlas.scenario.towers.first(where: { $0.id == sample.towerId }) {

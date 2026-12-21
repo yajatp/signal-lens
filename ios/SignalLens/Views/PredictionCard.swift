@@ -6,9 +6,9 @@ struct PredictionCard: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       HStack {
-        Text("MODELED RECEIVED POWER").font(.caption.monospaced().bold())
+        Text("Estimated received power").font(.caption.monospaced().bold())
         Spacer()
-        Button(action: onDismiss) { Image(systemName: "xmark.circle") }.accessibilityLabel(
+        Button(action: onDismiss) { Image(systemName: "xmark.circle").frame(width: 44, height: 44) }.accessibilityLabel(
           "Dismiss prediction")
       }
       Text(
