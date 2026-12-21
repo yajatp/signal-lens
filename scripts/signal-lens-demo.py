@@ -201,8 +201,7 @@ def paths_tour(pg, story, atlas):
     assert_true(numeric_in_text(pg,delta),"Compare difference missing")
     story.cue(f"The same mast, but {abs(delta):.1f} dB less modeled power at the depot.",3800)
     # Let the explanatory ledger command the screen, separate from the map.
-    ledger=pg.get_by_role("heading",name="What explains the difference?")
-    align(pg,ledger.locator("..").locator("..").locator(".."),"center")
+    align(pg,pg.get_by_test_id("compare-ledger"),"center")
     story.cue(f"Roofs account for {blocked['obstruction_penalty_db']:.0f} dB. The longer path explains the rest.",3600)
     mode(pg,"walks")
     select_label(pg,"route-picker","Depot")
@@ -216,7 +215,7 @@ def paths_tour(pg, story, atlas):
     assert_true(numeric_in_text(pg,samples[depot["sample_ids"][i]]["predicted_dbm"]),"Selected stop estimate does not match fixture")
     story.cue("One step forward: the first roof crosses the radio path.",3250)
     select_label(pg,"route-picker","Park")
-    align(pg,pg.get_by_role("heading",name="Two ways across").locator("..").locator("..").locator(".."),"center")
+    align(pg,pg.get_by_test_id("route-totals"),"center")
     park=next(r for r in atlas["routes"] if "park" in r["id"])
     ds,ps=depot["summary"],park["summary"]
     story.cue(f"Below the {ds['threshold_dbm']:.0f} dBm study cutoff: {ds['weak_m']:.0f} m on Depot, {ps['weak_m']:.0f} m on the longer park route.",4200)
